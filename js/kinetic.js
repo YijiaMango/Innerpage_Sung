@@ -71,10 +71,10 @@
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x03060a);
-  scene.fog = new THREE.FogExp2(0x03060a, 0.045);
 
-  const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 60);
-  camera.position.set(0, 1.55, 6.4);
+  const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 180);
+  camera.position.set(0, 4.2, 14);
+  scene.fog = new THREE.FogExp2(0x03060a, 0.016);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -243,42 +243,90 @@
     return g;
   }
 
-  function addAtmosphere() {
-    const grid = new THREE.GridHelper(16, 32, 0x3ec4ef, 0x123044);
-    grid.position.y = 0.01;
-    const mats = Array.isArray(grid.material) ? grid.material : [grid.material];
-    mats.forEach((mat) => {
-      mat.transparent = true;
-      mat.opacity = 0.32;
-      mat.blending = THREE.AdditiveBlending;
-      mat.depthWrite = false;
-    });
-    scene.add(grid);
-
-    [1.4, 2.6, 3.9].forEach((radius, idx) => {
-      const curve = new THREE.EllipseCurve(0, 0, radius, radius, 0, Math.PI * 2);
-      const pts = curve.getPoints(96).map((p) => new THREE.Vector3(p.x, 0.02, p.y));
-      const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      const ring = new THREE.LineLoop(geo, idx === 1 ? lineMat : haloMat);
-      scene.add(ring);
-    });
+  function riverX(z) {
+    return Math.sin(z * 0.14) * 3.8 + Math.sin(z * 0.055) * 1.8;
   }
 
+  function terrainHeight(x, z) {
+    const rx = riverX(z);
+    const d = Math.abs(x - rx);
+    const valley = THREE.MathUtils.smoothstep(d, 0.9, 7.4);
+    const left = Math.exp(-Math.pow((x - rx + 11.2) / 4.4, 2)) * (5.4 + Math.sin(z * 0.17) * 1.6);
+    const right = Math.exp(-Math.pow((x - rx - 11.4) / 4.6, 2)) * (5.8 + Math.cos(z * 0.15) * 1.8);
+    const far = Math.pow(Math.max(0, Math.abs(z) - 16) / 12, 1.2) * 2.4;
+    const bed = d < 1.55 ? -0.42 * (1 - d / 1.55) : 0;
+    return 0.04 + valley * (0.42 + far) + left + right + bed;
+  }
+
+  function addLandscape() {
+    const span = 46;
+    const step = 1.05;
+    const pts = [];
+    const wet = (x, z) => Math.abs(x - riverX(z)) < 1.5;
+    for (let z = -span; z <= span; z += step) {
+      for (let x = -span; x < span; x += step) {
+        if (wet(x, z) && wet(x + step, z)) continue;
+        pts.push(x, terrainHeight(x, z), z, x + step, terrainHeight(x + step, z), z);
+      }
+    }
+    for (let x = -span; x <= span; x += step) {
+      for (let z = -span; z < span; z += step) {
+        if (wet(x, z) && wet(x, z + step)) continue;
+        pts.push(x, terrainHeight(x, z), z, x, terrainHeight(x, z + step), z + step);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    const ground = new THREE.LineSegments(geo, haloMat);
+    const ridge = new THREE.LineSegments(geo, lineMat);
+    ridge.position.y = 0.01;
+    scene.add(ground, ridge);
+
+    const riverPts = [];
+    const water = [];
+    for (let z = -span; z <= span; z += 0.4) {
+      const x = riverX(z);
+      riverPts.push(new THREE.Vector3(x, terrainHeight(x, z) + 0.05, z));
+      for (let k = -4; k <= 4; k += 1) {
+        const x0 = x + k * 0.34;
+        const x1 = riverX(z + 0.4) + k * 0.34;
+        water.push(x0, terrainHeight(x0, z) + 0.045, z, x1, terrainHeight(x1, z + 0.4) + 0.045, z + 0.4);
+      }
+    }
+    scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(riverPts), lineMat));
+    const waterGeo = new THREE.BufferGeometry();
+    waterGeo.setAttribute('position', new THREE.Float32BufferAttribute(water, 3));
+    scene.add(new THREE.LineSegments(waterGeo, lineMat));
+    const left = riverPts.map((p) => new THREE.Vector3(p.x - 1.35, terrainHeight(p.x - 1.35, p.z) + 0.04, p.z));
+    const right = riverPts.map((p) => new THREE.Vector3(p.x + 1.35, terrainHeight(p.x + 1.35, p.z) + 0.04, p.z));
+    scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(left), lineMat));
+    scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(right), lineMat));
+  }
+
+  function plant(mesh, x, z) {
+    mesh.position.set(x, terrainHeight(x, z), z);
+    scene.add(mesh);
+  }
+
+  addLandscape();
   sculptures.skipper = makeSkipper();
   sculptures.vane = makeVane();
   sculptures.lotus = makeLotus();
   sculptures.waltz = makeWaltz();
   sculptures.ridge = makeRidge();
-  Object.values(sculptures).forEach((mesh) => scene.add(mesh));
-  addAtmosphere();
+  plant(sculptures.skipper, riverX(2.4) - 3.6, 2.4);
+  plant(sculptures.vane, riverX(-4.2) + 2.4, -4.2);
+  plant(sculptures.lotus, riverX(-0.6) + 3.8, -0.6);
+  plant(sculptures.waltz, riverX(5.2) - 2.6, 5.2);
+  plant(sculptures.ridge, riverX(-7.4) - 3.2, -7.4);
 
   function makeParticles(count, size, opacity, color) {
     const pos = new Float32Array(count * 3);
     const vel = [];
     for (let i = 0; i < count; i += 1) {
-      pos[i * 3] = (Math.random() - 0.5) * 14;
-      pos[i * 3 + 1] = Math.random() * 4.6;
-      pos[i * 3 + 2] = (Math.random() - 0.5) * 12;
+      pos[i * 3] = (Math.random() - 0.5) * 28;
+      pos[i * 3 + 1] = Math.random() * 6.2;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 28;
       vel.push(0.35 + Math.random() * 0.8);
     }
     const geo = new THREE.BufferGeometry();
@@ -338,19 +386,21 @@
     sy: 0,
     vx: 0,
     vy: 0,
-    pinch: 0
+    pinch: 0,
+    panX: 0,
+    panY: 0,
+    roaming: false
   };
   const cam = {
-    yaw: 0.18,
-    pitch: 0.18,
-    dist: 6.4,
-    tYaw: 0.18,
-    tPitch: 0.18,
-    tDist: 6.4
+    x: riverX(13.5) - 2.7,
+    z: 13.5,
+    yaw: -0.12,
+    tX: riverX(13.5) - 2.7,
+    tZ: 13.5,
+    tYaw: -0.12
   };
 
   let running = false;
-  let userZoomed = false;
   const clock = new THREE.Clock();
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
@@ -523,8 +573,11 @@
       pointer.vy = 0;
     } else if (pointers.size === 2) {
       const pts = [...pointers.values()];
-      pointer.pinch = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      pointer.panX = (pts[0].x + pts[1].x) * 0.5;
+      pointer.panY = (pts[0].y + pts[1].y) * 0.5;
+      pointer.roaming = true;
       pointer.down = false;
+      pointer.id = null;
     }
   }
 
@@ -533,12 +586,17 @@
     pointers.set(ev.pointerId, pointerPos(ev));
     if (pointers.size === 2) {
       const pts = [...pointers.values()];
-      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      if (pointer.pinch) {
-        userZoomed = true;
-        cam.tDist = THREE.MathUtils.clamp(cam.tDist * (pointer.pinch / dist), 4.2, 10.4);
-      }
-      pointer.pinch = dist;
+      const cx = (pts[0].x + pts[1].x) * 0.5;
+      const cy = (pts[0].y + pts[1].y) * 0.5;
+      const dx = cx - pointer.panX;
+      const dy = cy - pointer.panY;
+      pointer.panX = cx;
+      pointer.panY = cy;
+      pointer.roaming = true;
+      cam.tYaw -= dx * 0.006;
+      const forward = -dy * 0.02;
+      cam.tX = THREE.MathUtils.clamp(cam.tX - Math.sin(cam.tYaw) * forward + Math.cos(cam.tYaw) * dx * 0.012, -18, 18);
+      cam.tZ = THREE.MathUtils.clamp(cam.tZ - Math.cos(cam.tYaw) * forward - Math.sin(cam.tYaw) * dx * 0.012, -18, 18);
       return;
     }
     if (!pointer.down || ev.pointerId !== pointer.id) return;
@@ -548,8 +606,6 @@
     pointer.vy = dy;
     pointer.x = ev.clientX;
     pointer.y = ev.clientY;
-    cam.tYaw -= dx * 0.004;
-    cam.tPitch = THREE.MathUtils.clamp(cam.tPitch + dy * 0.003, -0.15, 0.55);
     if (!pointerControlsWind()) return;
     setWindDir(wind.dx + dx * 0.012, wind.dz + dy * 0.012);
     wind.source = 'touch';
@@ -558,7 +614,17 @@
   function onPointerUp(ev) {
     if (!pointers.has(ev.pointerId)) return;
     pointers.delete(ev.pointerId);
-    if (pointers.size < 2) pointer.pinch = 0;
+    if (pointer.roaming) {
+      if (pointers.size < 2) {
+        pointer.roaming = false;
+        cam.tX = cam.x;
+        cam.tZ = cam.z;
+        cam.tYaw = cam.yaw;
+      }
+      pointer.down = false;
+      pointer.id = null;
+      return;
+    }
     if (ev.pointerId !== pointer.id) return;
     const moved = Math.hypot(ev.clientX - pointer.sx, ev.clientY - pointer.sy);
     pointer.down = false;
@@ -581,7 +647,6 @@
     renderer.setSize(window.innerWidth, window.innerHeight);
     if (composer) composer.setSize(window.innerWidth, window.innerHeight);
     if (bloomPass) bloomPass.setSize(window.innerWidth, window.innerHeight);
-    if (!userZoomed) cam.tDist = portrait ? 8.6 : 6.4;
   }
 
   function updateWind(dt, t) {
@@ -589,19 +654,11 @@
       const rad = gyro.heading * Math.PI / 180;
       setWindDir(Math.sin(rad), Math.cos(rad));
       wind.source = 'azimuth';
-      if (hasGyro()) {
-        const gx = THREE.MathUtils.clamp((gyro.gamma - gyro.restGamma) / 28, -1.4, 1.4);
-        const gz = THREE.MathUtils.clamp((gyro.beta - gyro.restBeta) / 32, -1.4, 1.4);
-        cam.tYaw = 0.18 + gx * 0.35;
-        cam.tPitch = 0.18 + gz * 0.18;
-      }
     } else if (hasGyro()) {
       const gx = THREE.MathUtils.clamp((gyro.gamma - gyro.restGamma) / 28, -1.4, 1.4);
       const gz = THREE.MathUtils.clamp((gyro.beta - gyro.restBeta) / 32, -1.4, 1.4);
       if (Math.hypot(gx, gz) > 0.08) setWindDir(gx, gz);
       wind.source = 'gyro';
-      cam.tYaw = 0.18 + gx * 0.35;
-      cam.tPitch = 0.18 + gz * 0.18;
     } else if (wind.source !== 'touch') {
       setWindDir(-Math.SQRT1_2, -Math.SQRT1_2);
       wind.source = 'breeze';
@@ -657,22 +714,26 @@
       pos[i * 3] += wind.x * cloud.vel[i] * dt * 2.6;
       pos[i * 3 + 1] += Math.sin((pos[i * 3] + i) * 0.4) * dt * lift;
       pos[i * 3 + 2] += wind.z * cloud.vel[i] * dt * 2.6;
-      if (pos[i * 3] > 7) pos[i * 3] = -7;
-      if (pos[i * 3] < -7) pos[i * 3] = 7;
-      if (pos[i * 3 + 2] > 6) pos[i * 3 + 2] = -6;
-      if (pos[i * 3 + 2] < -6) pos[i * 3 + 2] = 6;
-      if (pos[i * 3 + 1] > 4.8) pos[i * 3 + 1] = 0.08;
+      if (pos[i * 3] > 16) pos[i * 3] = -16;
+      if (pos[i * 3] < -16) pos[i * 3] = 16;
+      if (pos[i * 3 + 2] > 16) pos[i * 3 + 2] = -16;
+      if (pos[i * 3 + 2] < -16) pos[i * 3 + 2] = 16;
+      if (pos[i * 3 + 1] > 7.2) pos[i * 3 + 1] = 0.2;
     }
     cloud.geo.attributes.position.needsUpdate = true;
   }
 
   function updateCamera() {
-    cam.yaw += (cam.tYaw - cam.yaw) * 0.08;
-    cam.pitch += (cam.tPitch - cam.pitch) * 0.08;
-    cam.dist += (cam.tDist - cam.dist) * 0.1;
-    const y = 1.35 + cam.pitch * 2.2;
-    camera.position.set(Math.sin(cam.yaw) * cam.dist, y, Math.cos(cam.yaw) * cam.dist);
-    camera.lookAt(0, 1.15, 0.4);
+    cam.x += (cam.tX - cam.x) * 0.18;
+    cam.z += (cam.tZ - cam.z) * 0.18;
+    cam.yaw += (cam.tYaw - cam.yaw) * 0.18;
+    const ground = terrainHeight(cam.x, cam.z);
+    camera.position.set(cam.x, ground + 2.35, cam.z);
+    camera.lookAt(
+      cam.x - Math.sin(cam.yaw) * 11,
+      terrainHeight(cam.x - Math.sin(cam.yaw) * 11, cam.z - Math.cos(cam.yaw) * 11) + 2.6,
+      cam.z - Math.cos(cam.yaw) * 11
+    );
   }
 
   function updateHud() {
@@ -696,8 +757,8 @@
       updateCamera();
       updateHud();
     } else {
-      camera.position.set(Math.sin(t * 0.08) * 6.6, 1.7, Math.cos(t * 0.08) * 6.6);
-      camera.lookAt(0, 1.15, 0.3);
+      camera.position.set(riverX(14) - 2.7 + Math.sin(t * 0.05) * 0.5, terrainHeight(riverX(14) - 2.7, 14) + 3.8, 14);
+      camera.lookAt(riverX(-1), terrainHeight(riverX(-1), -1) + 1.4, -1);
       rotors.forEach((rotor) => {
         rotor.mesh.rotation[rotor.axis] += 0.25 * dt;
       });
@@ -756,6 +817,7 @@
 
   window.__sungField = {
     getWind: () => ({ ...wind }),
+    getCam: () => ({ ...cam, x: camera.position.x, y: camera.position.y, z: camera.position.z }),
     getGyro: () => ({ ...gyro, active: hasGyro(), azimuth: hasAzimuth() }),
     start,
     sculptures: Object.keys(sculptures),
