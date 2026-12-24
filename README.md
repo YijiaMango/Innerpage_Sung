@@ -12,4 +12,4 @@
 - `main`：主頁與 `projects.json`
 - `sung`：線架構風場互動頁
 
-新增專案時開新分支，再把該分支寫進 `projects.json`。Pages 會把 `main` 主頁和各專案分支組成同一個站。
+新增專案時開新分支，再把該分支寫進 `projects.json`。Pages 會把 `main` 主頁和各專案分支組成同一個站。主頁與分支預設互不連結；需要時再加特製按鈕。

@@ -1,5 +1,4 @@
 (() => {
-  const listEl = document.getElementById('project-list');
   const canvas = document.getElementById('field');
   const ctx = canvas.getContext('2d');
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -58,21 +57,6 @@
 
     if (!reduceMotion) requestAnimationFrame(draw);
   }
-
-  fetch('projects.json', { cache: 'no-store' })
-    .then((res) => res.json())
-    .then((data) => {
-      listEl.innerHTML = data.projects.map((project) => `
-        <a class="project" href="${project.path}">
-          <span>${project.branch}</span>
-          <strong>${project.title}</strong>
-          <p>${project.note}</p>
-        </a>
-      `).join('');
-    })
-    .catch(() => {
-      listEl.innerHTML = '<p class="lede">專案目錄載入失敗。</p>';
-    });
 
   window.addEventListener('resize', resize);
   resize();
