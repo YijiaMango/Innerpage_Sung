@@ -1,12 +1,18 @@
-# 宋璽德｜風動雕塑
+# 宋璽德
 
-靜態互動內頁：線架構、光暈與粒子風場，以手指與手機陀螺儀驅動。
+主頁在 `main`。互動專案各自一條分支，避免改到別的頁。
 
 ## 網址
 
-<https://yijiamango.github.io/Innerpage_Sung/>
+- 主頁：<https://yijiamango.github.io/Innerpage_Sung/>
+- 風場：<https://yijiamango.github.io/Innerpage_Sung/sung/>
 
-## 操作
+## 分支
+
+- `main`：主頁與專案目錄
+- `sung`：線架構風場互動頁
+
+## 風場操作
 
 - 有陀螺儀：傾斜裝置改變風向；手指／滑鼠不改風向
 - 沒有陀螺儀：手指／滑鼠撥動畫面生風

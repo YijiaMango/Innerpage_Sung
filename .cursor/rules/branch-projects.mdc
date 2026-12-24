@@ -1,0 +1,12 @@
+---
+description: 主頁在 main，互動專案各走自己的分支，禁止跨分支誤改
+alwaysApply: true
+---
+
+# 分支對應專案
+
+- `main` 只放主頁、`projects.json`、Pages workflow。不要在 `main` 改互動頁。
+- 每個互動專案一條分支，分支名等於 `projects.json` 的 `branch`。目前：`sung`。
+- 改某個專案前先 `git checkout` 該分支；做完 push 該分支。
+- 新增專案：開新分支做互動頁，再於 `main` 的 `projects.json` 加一筆。不要把專案檔複製進 `main`。
+- 不確定目前分支就先看 `git branch --show-current`，不要直接改檔。
