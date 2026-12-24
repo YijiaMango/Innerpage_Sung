@@ -5,15 +5,7 @@
   const startBtn = document.getElementById('start-btn');
   const bootNote = document.getElementById('boot-note');
   const hudEl = document.getElementById('hud');
-  const meterEl = document.getElementById('wind-meter');
-  const hintEl = document.getElementById('hint');
-  const toolsEl = document.getElementById('tools');
   const needleEl = document.getElementById('compass-needle');
-  const sourceEl = document.getElementById('source-label');
-  const windLabelEl = document.getElementById('wind-label');
-  const gyroBtn = document.getElementById('gyro-btn');
-  const recalibrateBtn = document.getElementById('recalibrate-btn');
-  const toastEl = document.getElementById('toast');
   const workListEl = document.getElementById('work-list');
   const panels = {
     works: document.getElementById('panel-works'),
@@ -24,37 +16,68 @@
   const isCoarse = window.matchMedia('(pointer: coarse)').matches;
 
   if (!window.THREE) {
+    bootNote.hidden = false;
     bootNote.textContent = 'Three.js 載入失敗，請確認網路後重新整理。';
     startBtn.disabled = true;
     return;
   }
 
-  const steel = new THREE.MeshPhongMaterial({
-    color: 0xd5dee6,
-    specular: 0xffffff,
-    shininess: 140,
-    side: THREE.DoubleSide
+  const LINE = 0xc8f3ff;
+  const HALO = 0x4ec8ff;
+  const NODE = 0xe9fbff;
+
+  function makeDiscTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    const glow = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    glow.addColorStop(0, 'rgba(255,255,255,1)');
+    glow.addColorStop(0.28, 'rgba(210,244,255,0.85)');
+    glow.addColorStop(0.62, 'rgba(122,215,255,0.28)');
+    glow.addColorStop(1, 'rgba(122,215,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 64, 64);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.needsUpdate = true;
+    return texture;
+  }
+
+  const discMap = makeDiscTexture();
+
+  const lineMat = new THREE.LineBasicMaterial({
+    color: LINE,
+    transparent: true,
+    opacity: 0.95,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
   });
-  const steelDark = new THREE.MeshPhongMaterial({
-    color: 0x8b98a3,
-    specular: 0xdde6ee,
-    shininess: 90,
-    side: THREE.DoubleSide
+  const haloMat = new THREE.LineBasicMaterial({
+    color: HALO,
+    transparent: true,
+    opacity: 0.2,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
   });
-  const ember = new THREE.MeshPhongMaterial({
-    color: 0xc9a36a,
-    specular: 0xffe2b0,
-    shininess: 70
+  const nodeMat = new THREE.PointsMaterial({
+    color: NODE,
+    size: 0.055,
+    map: discMap,
+    transparent: true,
+    opacity: 0.95,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
   });
-  const iron = new THREE.MeshPhongMaterial({
-    color: 0x3a332c,
-    specular: 0x8a7a62,
-    shininess: 28
+  const hitMat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    colorWrite: false
   });
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x07090c);
-  scene.fog = new THREE.Fog(0x07090c, 8, 22);
+  scene.background = new THREE.Color(0x03060a);
+  scene.fog = new THREE.FogExp2(0x03060a, 0.045);
 
   const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 60);
   camera.position.set(0, 1.55, 6.4);
@@ -62,49 +85,76 @@
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
   document.getElementById('stage').appendChild(renderer.domElement);
 
-  scene.add(new THREE.HemisphereLight(0xe8eef3, 0x1a1612, 0.55));
-  const sun = new THREE.DirectionalLight(0xfff1d6, 1.05);
-  sun.position.set(4.2, 6.5, 3.4);
-  scene.add(sun);
-  const rim = new THREE.PointLight(0x9ec4d6, 0.85, 18);
-  rim.position.set(-3.5, 2.2, 2.4);
-  scene.add(rim);
-
-  const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(9, 64),
-    new THREE.MeshPhongMaterial({ color: 0x10151a, specular: 0x334049, shininess: 40 })
-  );
-  ground.rotation.x = -Math.PI / 2;
-  scene.add(ground);
+  let composer = null;
+  let bloomPass = null;
+  if (THREE.EffectComposer && THREE.RenderPass && THREE.UnrealBloomPass) {
+    composer = new THREE.EffectComposer(renderer);
+    composer.addPass(new THREE.RenderPass(scene, camera));
+    bloomPass = new THREE.UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.72,
+      0.42,
+      0.18
+    );
+    composer.addPass(bloomPass);
+  }
 
   const rotors = [];
   const sculptures = {};
-
   function addRotor(mesh, axis, sail, drag) {
     rotors.push({ mesh, axis, sail, drag, omega: 0.15 + Math.random() * 0.1 });
     return mesh;
   }
 
+  function wire(geometry, threshold) {
+    const edges = new THREE.EdgesGeometry(geometry, threshold == null ? 18 : threshold);
+    const group = new THREE.Group();
+    const halo = new THREE.LineSegments(edges, haloMat);
+    halo.scale.setScalar(1.018);
+    group.add(halo, new THREE.LineSegments(edges, lineMat));
+    return group;
+  }
+
+  function node(x, y, z) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([x || 0, y || 0, z || 0], 3));
+    return new THREE.Points(geo, nodeMat);
+  }
+
+  function hit(geometry, x, y, z) {
+    const mesh = new THREE.Mesh(geometry, hitMat);
+    mesh.position.set(x || 0, y || 0, z || 0);
+    return mesh;
+  }
+
+  function placeWire(geometry, x, y, z, rx, ry, rz) {
+    const mesh = wire(geometry);
+    mesh.position.set(x || 0, y || 0, z || 0);
+    if (rx) mesh.rotation.x = rx;
+    if (ry) mesh.rotation.y = ry;
+    if (rz) mesh.rotation.z = rz;
+    return mesh;
+  }
+
   function makeSkipper() {
     const g = new THREE.Group();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.3, 16), steelDark);
-    pole.position.y = 1.15;
-    g.add(pole);
+    g.add(placeWire(new THREE.CylinderGeometry(0.035, 0.045, 2.3, 8), 0, 1.15, 0));
+    g.add(hit(new THREE.CylinderGeometry(0.08, 0.08, 2.3, 8), 0, 1.15, 0));
     const head = new THREE.Group();
     head.position.y = 2.15;
-    const hub = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 16), ember);
-    head.add(hub);
+    head.add(placeWire(new THREE.OctahedronGeometry(0.09, 0)));
+    head.add(node());
     for (let i = 0; i < 2; i += 1) {
-      const sail = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.42, 0.018), steel);
-      sail.position.set(i === 0 ? 0.5 : -0.5, 0, 0);
+      const sail = placeWire(new THREE.BoxGeometry(0.92, 0.42, 0.018), i === 0 ? 0.5 : -0.5, 0, 0);
       sail.rotation.z = i === 0 ? 0.18 : -0.18;
       head.add(sail);
     }
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.018, 10, 32), steelDark);
-    ring.rotation.x = Math.PI / 2;
-    head.add(ring);
+    head.add(placeWire(new THREE.TorusGeometry(0.28, 0.018, 6, 24), 0, 0, 0, Math.PI / 2));
+    head.add(hit(new THREE.SphereGeometry(0.7, 8, 8)));
     g.add(head);
     addRotor(head, 'y', 1.15, 0.985);
     g.position.set(-1.55, 0, 0.15);
@@ -113,23 +163,21 @@
 
   function makeVane() {
     const g = new THREE.Group();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 2.6, 16), steelDark);
-    pole.position.y = 1.3;
-    g.add(pole);
+    g.add(placeWire(new THREE.CylinderGeometry(0.03, 0.04, 2.6, 8), 0, 1.3, 0));
+    g.add(hit(new THREE.CylinderGeometry(0.08, 0.08, 2.6, 8), 0, 1.3, 0));
     const head = new THREE.Group();
     head.position.y = 2.35;
     for (let i = 0; i < 4; i += 1) {
       const arm = new THREE.Group();
       arm.rotation.y = (Math.PI / 2) * i;
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 0.28), steel);
-      blade.position.set(0.42, 0, 0);
+      const blade = placeWire(new THREE.BoxGeometry(0.08, 0.72, 0.28), 0.42, 0, 0);
       blade.rotation.z = 0.35;
       arm.add(blade);
       head.add(arm);
     }
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.18, 12), ember);
-    cap.position.y = 0.18;
-    head.add(cap);
+    head.add(placeWire(new THREE.ConeGeometry(0.09, 0.18, 6), 0, 0.18, 0));
+    head.add(node());
+    head.add(hit(new THREE.SphereGeometry(0.72, 8, 8)));
     g.add(head);
     addRotor(head, 'y', 1.35, 0.982);
     g.position.set(0, 0, -0.35);
@@ -138,23 +186,22 @@
 
   function makeLotus() {
     const g = new THREE.Group();
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 1.5, 14), steelDark);
-    stem.position.y = 0.75;
-    g.add(stem);
+    g.add(placeWire(new THREE.CylinderGeometry(0.04, 0.06, 1.5, 8), 0, 0.75, 0));
+    g.add(hit(new THREE.CylinderGeometry(0.1, 0.1, 1.5, 8), 0, 0.75, 0));
     const bloom = new THREE.Group();
     bloom.position.y = 1.58;
     const petals = [];
     for (let i = 0; i < 8; i += 1) {
-      const petal = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12, 0, Math.PI), steel);
+      const petal = placeWire(new THREE.SphereGeometry(0.28, 8, 6, 0, Math.PI), 0, 0.08, 0);
       petal.scale.set(0.55, 1.15, 0.12);
       petal.rotation.y = (Math.PI * 2 * i) / 8;
       petal.rotation.x = 0.55;
-      petal.position.y = 0.08;
       bloom.add(petal);
       petals.push(petal);
     }
-    const core = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), ember);
-    bloom.add(core);
+    bloom.add(placeWire(new THREE.IcosahedronGeometry(0.12, 0)));
+    bloom.add(node());
+    bloom.add(hit(new THREE.SphereGeometry(0.55, 8, 8)));
     bloom.userData.petals = petals;
     g.add(bloom);
     addRotor(bloom, 'y', 0.95, 0.988);
@@ -165,22 +212,17 @@
 
   function makeWaltz() {
     const g = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.12, 24), steelDark);
-    base.position.y = 0.06;
-    g.add(base);
+    g.add(placeWire(new THREE.CylinderGeometry(0.42, 0.5, 0.12, 16), 0, 0.06, 0));
     const a = new THREE.Group();
     const b = new THREE.Group();
     a.position.y = 1.15;
     b.position.y = 1.55;
-    const ringA = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.035, 12, 48), steel);
-    const ringB = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.03, 12, 40), steel);
-    ringA.rotation.x = Math.PI / 2.4;
-    ringB.rotation.x = Math.PI / 1.8;
-    a.add(ringA);
-    b.add(ringB);
-    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.08, 14, 14), ember);
-    bead.position.set(0.72, 0, 0);
-    a.add(bead);
+    a.add(placeWire(new THREE.TorusGeometry(0.72, 0.035, 8, 48), 0, 0, 0, Math.PI / 2.4));
+    b.add(placeWire(new THREE.TorusGeometry(0.48, 0.03, 8, 40), 0, 0, 0, Math.PI / 1.8));
+    a.add(placeWire(new THREE.OctahedronGeometry(0.08, 0), 0.72, 0, 0));
+    a.add(node(0.72, 0, 0));
+    a.add(hit(new THREE.TorusGeometry(0.72, 0.12, 6, 16), 0, 0, 0, Math.PI / 2.4));
+    b.add(hit(new THREE.TorusGeometry(0.48, 0.1, 6, 16), 0, 0, 0, Math.PI / 1.8));
     g.add(a, b);
     addRotor(a, 'y', 1.05, 0.986);
     addRotor(b, 'y', -0.8, 0.986);
@@ -196,18 +238,36 @@
       [-0.48, 0.5, 0.16, 0.62, 1.0, 0.22, 0.16]
     ];
     slabs.forEach(([x, y, z, w, h, d, rz]) => {
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), iron);
-      slab.position.set(x, y, z);
-      slab.rotation.z = rz;
+      const slab = placeWire(new THREE.BoxGeometry(w, h, d), x, y, z, 0, 0, rz);
       g.add(slab);
-      const cut = new THREE.Mesh(new THREE.BoxGeometry(w * 0.92, 0.03, d * 1.02), ember);
-      cut.position.set(x, y + h * 0.18, z);
-      cut.rotation.z = rz;
+      g.add(hit(new THREE.BoxGeometry(w, h, d), x, y, z));
+      const cut = placeWire(new THREE.BoxGeometry(w * 0.92, 0.03, d * 1.02), x, y + h * 0.18, z, 0, 0, rz);
       g.add(cut);
     });
     g.position.set(1.15, 0, 1.35);
     g.userData.sway = true;
     return g;
+  }
+
+  function addAtmosphere() {
+    const grid = new THREE.GridHelper(16, 32, 0x3ec4ef, 0x123044);
+    grid.position.y = 0.01;
+    const mats = Array.isArray(grid.material) ? grid.material : [grid.material];
+    mats.forEach((mat) => {
+      mat.transparent = true;
+      mat.opacity = 0.32;
+      mat.blending = THREE.AdditiveBlending;
+      mat.depthWrite = false;
+    });
+    scene.add(grid);
+
+    [1.4, 2.6, 3.9].forEach((radius, idx) => {
+      const curve = new THREE.EllipseCurve(0, 0, radius, radius, 0, Math.PI * 2);
+      const pts = curve.getPoints(96).map((p) => new THREE.Vector3(p.x, 0.02, p.y));
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const ring = new THREE.LineLoop(geo, idx === 1 ? lineMat : haloMat);
+      scene.add(ring);
+    });
   }
 
   sculptures.skipper = makeSkipper();
@@ -216,23 +276,37 @@
   sculptures.waltz = makeWaltz();
   sculptures.ridge = makeRidge();
   Object.values(sculptures).forEach((mesh) => scene.add(mesh));
+  addAtmosphere();
 
-  const particleCount = reduceMotion ? 80 : 420;
-  const pPos = new Float32Array(particleCount * 3);
-  const pVel = [];
-  for (let i = 0; i < particleCount; i += 1) {
-    pPos[i * 3] = (Math.random() - 0.5) * 12;
-    pPos[i * 3 + 1] = Math.random() * 4.2;
-    pPos[i * 3 + 2] = (Math.random() - 0.5) * 10;
-    pVel.push(0.4 + Math.random() * 0.6);
+  function makeParticles(count, size, opacity, color) {
+    const pos = new Float32Array(count * 3);
+    const vel = [];
+    for (let i = 0; i < count; i += 1) {
+      pos[i * 3] = (Math.random() - 0.5) * 14;
+      pos[i * 3 + 1] = Math.random() * 4.6;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 12;
+      vel.push(0.35 + Math.random() * 0.8);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const points = new THREE.Points(
+      geo,
+      new THREE.PointsMaterial({
+        color,
+        size,
+        map: discMap,
+        transparent: true,
+        opacity,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    scene.add(points);
+    return { geo, vel, count };
   }
-  const pGeo = new THREE.BufferGeometry();
-  pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-  const particles = new THREE.Points(
-    pGeo,
-    new THREE.PointsMaterial({ color: 0xc9d7e0, size: 0.028, transparent: true, opacity: 0.55 })
-  );
-  scene.add(particles);
+
+  const dust = makeParticles(reduceMotion ? 90 : 520, 0.028, 0.7, 0xbfefff);
+  const sparks = makeParticles(reduceMotion ? 24 : 140, 0.055, 0.95, 0x7ad7ff);
 
   const wind = {
     x: 0.18,
@@ -248,7 +322,8 @@
     restGamma: 0,
     beta: 0,
     gamma: 0,
-    calibrated: false
+    calibrated: false,
+    moved: false
   };
   const pointer = {
     down: false,
@@ -272,39 +347,17 @@
 
   let running = false;
   let userZoomed = false;
-  let toastTimer = 0;
   const clock = new THREE.Clock();
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const pointers = new Map();
 
-  function showToast(text) {
-    toastEl.textContent = text;
-    toastEl.classList.add('is-on');
-    window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => toastEl.classList.remove('is-on'), 1800);
-  }
-
   function setHud(on) {
-    [hudEl, meterEl, hintEl, toolsEl].forEach((el) => el.classList.toggle('is-hidden', !on));
+    hudEl.classList.toggle('is-hidden', !on);
   }
 
   function windStrength() {
     return Math.hypot(wind.x, wind.z);
-  }
-
-  function windName(s) {
-    if (s < 0.12) return '無風';
-    if (s < 0.35) return '微風';
-    if (s < 0.7) return '和風';
-    if (s < 1.05) return '勁風';
-    return '強風';
-  }
-
-  function sourceName() {
-    if (wind.source === 'touch') return isCoarse ? '手指' : '指標';
-    if (wind.source === 'gyro') return '陀螺儀';
-    return '環境風';
   }
 
   function mapTilt(beta, gamma) {
@@ -324,8 +377,18 @@
       gyro.restBeta = gyro.beta;
       gyro.restGamma = gyro.gamma;
       gyro.calibrated = true;
+    } else if (Math.abs(gyro.beta - gyro.restBeta) > 0.8 || Math.abs(gyro.gamma - gyro.restGamma) > 0.8) {
+      gyro.moved = true;
     }
     gyro.ready = true;
+  }
+
+  function hasGyro() {
+    return gyro.enabled && gyro.ready && (isCoarse || gyro.moved);
+  }
+
+  function pointerControlsWind() {
+    return !hasGyro();
   }
 
   function onMotion(ev) {
@@ -344,43 +407,21 @@
     try {
       if (DOE && typeof DOE.requestPermission === 'function') {
         const state = await DOE.requestPermission();
-        if (state !== 'granted') {
-          showToast('未取得動作感測權限，改用手指控制');
-          return false;
-        }
+        if (state !== 'granted') return false;
       }
       if (DME && typeof DME.requestPermission === 'function') {
         await DME.requestPermission();
       }
     } catch (err) {
-      showToast('此裝置無法開啟陀螺儀，改用手指控制');
       return false;
     }
+    if (!DOE) return false;
     window.addEventListener('deviceorientation', onOrient, true);
     window.addEventListener('devicemotion', onMotion, true);
     gyro.enabled = true;
     gyro.calibrated = false;
-    gyroBtn.classList.add('is-on');
-    showToast('陀螺儀已開啟，傾斜手機即是風向');
+    gyro.moved = false;
     return true;
-  }
-
-  function disableGyro() {
-    window.removeEventListener('deviceorientation', onOrient, true);
-    window.removeEventListener('devicemotion', onMotion, true);
-    gyro.enabled = false;
-    gyro.ready = false;
-    gyroBtn.classList.remove('is-on');
-  }
-
-  function calibrate() {
-    if (!gyro.ready) {
-      showToast('目前沒有陀螺儀讀值');
-      return;
-    }
-    gyro.restBeta = gyro.beta;
-    gyro.restGamma = gyro.gamma;
-    showToast('已把目前姿勢設為水平');
   }
 
   function pointerPos(ev) {
@@ -450,10 +491,11 @@
     pointer.vy = dy;
     pointer.x = ev.clientX;
     pointer.y = ev.clientY;
-    wind.tx = THREE.MathUtils.clamp(wind.tx + dx * 0.012, -1.6, 1.6);
-    wind.tz = THREE.MathUtils.clamp(wind.tz + dy * 0.012, -1.6, 1.6);
     cam.tYaw -= dx * 0.004;
     cam.tPitch = THREE.MathUtils.clamp(cam.tPitch + dy * 0.003, -0.15, 0.55);
+    if (!pointerControlsWind()) return;
+    wind.tx = THREE.MathUtils.clamp(wind.tx + dx * 0.012, -1.6, 1.6);
+    wind.tz = THREE.MathUtils.clamp(wind.tz + dy * 0.012, -1.6, 1.6);
     wind.source = 'touch';
   }
 
@@ -467,11 +509,8 @@
     pointer.id = null;
     if (moved < 8) {
       const hit = hitSculpture(ev.clientX, ev.clientY);
-      if (hit) {
-        boost(hit);
-        showToast('雕塑受力加速');
-      }
-    } else {
+      if (hit) boost(hit);
+    } else if (pointerControlsWind()) {
       wind.tx = THREE.MathUtils.clamp(wind.tx + pointer.vx * 0.02, -1.6, 1.6);
       wind.tz = THREE.MathUtils.clamp(wind.tz + pointer.vy * 0.02, -1.6, 1.6);
     }
@@ -523,11 +562,13 @@
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
+    if (composer) composer.setSize(window.innerWidth, window.innerHeight);
+    if (bloomPass) bloomPass.setSize(window.innerWidth, window.innerHeight);
     if (!userZoomed) cam.tDist = portrait ? 8.6 : 6.4;
   }
 
   function updateWind(dt, t) {
-    if (gyro.enabled && gyro.ready && wind.source !== 'touch') {
+    if (hasGyro()) {
       const gx = THREE.MathUtils.clamp((gyro.gamma - gyro.restGamma) / 28, -1.4, 1.4);
       const gz = THREE.MathUtils.clamp((gyro.beta - gyro.restBeta) / 32, -1.4, 1.4);
       wind.tx = gx;
@@ -545,7 +586,7 @@
     if (wind.source === 'touch' && !pointer.down) {
       wind.tx *= 0.965;
       wind.tz *= 0.965;
-      if (windStrengthTarget() < 0.08) wind.source = gyro.enabled && gyro.ready ? 'gyro' : 'breeze';
+      if (windStrengthTarget() < 0.08) wind.source = hasGyro() ? 'gyro' : 'breeze';
     }
 
     wind.x += (wind.tx - wind.x) * Math.min(1, dt * 4.2);
@@ -576,21 +617,26 @@
 
     sculptures.ridge.rotation.y = Math.sin(t * 0.25) * 0.08 + wind.x * 0.12;
     sculptures.ridge.rotation.z = wind.z * 0.04;
+
+    lineMat.opacity = 0.82 + Math.min(0.18, strength * 0.12);
+    haloMat.opacity = 0.16 + Math.min(0.18, strength * 0.12);
+    if (bloomPass) bloomPass.strength = 0.62 + Math.min(0.32, strength * 0.22);
+    nodeMat.size = 0.04 + Math.min(0.03, strength * 0.02);
   }
 
-  function updateParticles(dt) {
-    const pos = pGeo.attributes.position.array;
-    for (let i = 0; i < particleCount; i += 1) {
-      pos[i * 3] += wind.x * pVel[i] * dt * 2.4;
-      pos[i * 3 + 1] += Math.sin((pos[i * 3] + i) * 0.4) * dt * 0.15;
-      pos[i * 3 + 2] += wind.z * pVel[i] * dt * 2.4;
-      if (pos[i * 3] > 6.5) pos[i * 3] = -6.5;
-      if (pos[i * 3] < -6.5) pos[i * 3] = 6.5;
-      if (pos[i * 3 + 2] > 5.5) pos[i * 3 + 2] = -5.5;
-      if (pos[i * 3 + 2] < -5.5) pos[i * 3 + 2] = 5.5;
-      if (pos[i * 3 + 1] > 4.4) pos[i * 3 + 1] = 0.1;
+  function updateCloud(cloud, dt, lift) {
+    const pos = cloud.geo.attributes.position.array;
+    for (let i = 0; i < cloud.count; i += 1) {
+      pos[i * 3] += wind.x * cloud.vel[i] * dt * 2.6;
+      pos[i * 3 + 1] += Math.sin((pos[i * 3] + i) * 0.4) * dt * lift;
+      pos[i * 3 + 2] += wind.z * cloud.vel[i] * dt * 2.6;
+      if (pos[i * 3] > 7) pos[i * 3] = -7;
+      if (pos[i * 3] < -7) pos[i * 3] = 7;
+      if (pos[i * 3 + 2] > 6) pos[i * 3 + 2] = -6;
+      if (pos[i * 3 + 2] < -6) pos[i * 3 + 2] = 6;
+      if (pos[i * 3 + 1] > 4.8) pos[i * 3 + 1] = 0.08;
     }
-    pGeo.attributes.position.needsUpdate = true;
+    cloud.geo.attributes.position.needsUpdate = true;
   }
 
   function updateCamera() {
@@ -603,11 +649,13 @@
   }
 
   function updateHud() {
-    const s = windStrength();
     const deg = Math.atan2(wind.x, wind.z) * 180 / Math.PI;
     needleEl.style.transform = `translate(-50%, -100%) rotate(${deg}deg)`;
-    sourceEl.textContent = sourceName();
-    windLabelEl.textContent = windName(s);
+  }
+
+  function draw() {
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
   }
 
   function tick() {
@@ -616,7 +664,8 @@
     if (running) {
       updateWind(dt, t);
       updateSculptures(dt, t);
-      updateParticles(dt);
+      updateCloud(dust, dt, 0.18);
+      updateCloud(sparks, dt, 0.28);
       updateCamera();
       updateHud();
     } else {
@@ -625,8 +674,10 @@
       rotors.forEach((rotor) => {
         rotor.mesh.rotation[rotor.axis] += 0.25 * dt;
       });
+      updateCloud(dust, dt, 0.12);
+      updateCloud(sparks, dt, 0.2);
     }
-    renderer.render(scene, camera);
+    draw();
     requestAnimationFrame(tick);
   }
 
@@ -636,23 +687,10 @@
     bootEl.setAttribute('aria-hidden', 'true');
     setHud(true);
     closePanels();
-    if (isCoarse || 'ontouchstart' in window) {
-      await enableGyro();
-    } else {
-      showToast('桌機請用滑鼠撥動風場');
-    }
+    await enableGyro();
   }
 
   startBtn.addEventListener('click', start);
-  gyroBtn.addEventListener('click', async () => {
-    if (gyro.enabled) {
-      disableGyro();
-      showToast('已關閉陀螺儀');
-    } else {
-      await enableGyro();
-    }
-  });
-  recalibrateBtn.addEventListener('click', calibrate);
   document.querySelectorAll('.hud-nav button').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (btn.dataset.panel === 'field') closePanels();
@@ -688,8 +726,9 @@
 
   window.__sungField = {
     getWind: () => ({ ...wind }),
-    getGyro: () => ({ ...gyro }),
+    getGyro: () => ({ ...gyro, active: hasGyro() }),
     start,
-    sculptures: Object.keys(sculptures)
+    sculptures: Object.keys(sculptures),
+    bloom: () => !!composer
   };
 })();

@@ -3,36 +3,42 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
-  <meta name="description" content="宋璽德 SUNG Hsi-Te｜風動機動雕塑。以手指與手機陀螺儀驅動不鏽鋼風場。">
-  <meta name="theme-color" content="#07090c">
+  <meta name="description" content="宋璽德 SUNG Hsi-Te｜風動機動雕塑。線架構、光暈與粒子風場，以手指與手機陀螺儀驅動。">
+  <meta name="theme-color" content="#03060a">
   <meta property="og:title" content="宋璽德｜風動雕塑">
-  <meta property="og:description" content="動力、風力、水力、磁力、光。傾斜手機或撥動畫面，讓鏡面不鏽鋼隨風轉動。">
+  <meta property="og:description" content="動力、風力、水力、磁力、光。傾斜手機驅動線構雕塑；沒有陀螺儀時可用手指或滑鼠撥動。">
   <meta property="og:type" content="website">
   <title>宋璽德｜風動雕塑</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect fill='%2307090c' width='64' height='64'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23d7e2ea'/%3E%3Cpath d='M32 8v16M32 40v16M8 32h16M40 32h16' stroke='%23c9a36a' stroke-width='3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/site.css?v=3">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect fill='%2303060a' width='64' height='64'/%3E%3Ccircle cx='32' cy='32' r='14' fill='none' stroke='%237ad7ff' stroke-width='1.5'/%3E%3Ccircle cx='32' cy='32' r='3' fill='%23d7f6ff'/%3E%3Cpath d='M32 8v10M32 46v10M8 32h10M46 32h10' stroke='%237ad7ff' stroke-width='1.4'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/site.css?v=8">
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
 </head>
 <body>
   <div id="stage" aria-hidden="true"></div>
+  <div class="scan" aria-hidden="true"></div>
   <div class="grain" aria-hidden="true"></div>
 
   <div id="boot" class="boot">
-    <p class="boot-kicker">KINETIC FIELD</p>
+    <p class="boot-kicker">WIREFRAME · HALO · PARTICLE</p>
     <h1>宋璽德</h1>
     <p class="boot-en">SUNG Hsi-Te</p>
-    <p class="boot-lede">以手指撥動風向，或以手機傾斜改變重力。鏡面不鏽鋼會跟著風轉。</p>
+    <p class="boot-lede">傾斜手機改變風向。沒有陀螺儀時，可用手指或滑鼠撥動。</p>
     <button id="start-btn" type="button">進入風場</button>
-    <p id="boot-note" class="boot-note">手機會請求動作感測權限。桌機可用滑鼠或觸控板代替。</p>
+    <p id="boot-note" class="boot-note" hidden></p>
   </div>
 
   <header id="hud" class="hud is-hidden">
     <div class="brand">
-      <span class="brand-mark"></span>
-      <div>
-        <strong>宋璽德</strong>
-        <span>風動雕塑</span>
+      <div id="wind-meter" class="compass" aria-hidden="true">
+        <span id="compass-needle"></span>
       </div>
+      <strong>宋璽德</strong>
     </div>
     <nav class="hud-nav" aria-label="頁內導覽">
       <button type="button" data-panel="field">風場</button>
@@ -40,23 +46,6 @@
       <button type="button" data-panel="about">創作</button>
     </nav>
   </header>
-
-  <aside id="wind-meter" class="wind-meter is-hidden" aria-live="polite">
-    <div class="compass" aria-hidden="true">
-      <span id="compass-needle"></span>
-    </div>
-    <div class="wind-readout">
-      <span id="source-label">待機</span>
-      <strong id="wind-label">無風</strong>
-    </div>
-  </aside>
-
-  <p id="hint" class="hint is-hidden">撥動畫面生風　·　輕點雕塑加速　·　雙指縮放</p>
-
-  <div id="tools" class="tools is-hidden">
-    <button type="button" id="recalibrate-btn">校正水平</button>
-    <button type="button" id="gyro-btn">陀螺儀</button>
-  </div>
 
   <section id="panel-works" class="sheet" hidden>
     <div class="sheet-head">
@@ -98,9 +87,7 @@
     </div>
   </section>
 
-  <p id="toast" class="toast" role="status"></p>
-
-  <script src="js/data.js?v=3"></script>
-  <script src="js/kinetic.js?v=3"></script>
+  <script src="js/data.js?v=5"></script>
+  <script src="js/kinetic.js?v=9"></script>
 </body>
 </html>
