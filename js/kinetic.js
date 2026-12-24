@@ -302,12 +302,17 @@
   const dust = makeParticles(reduceMotion ? 90 : 520, 0.028, 0.7, 0xbfefff);
   const sparks = makeParticles(reduceMotion ? 24 : 140, 0.055, 0.95, 0x7ad7ff);
 
-  const NE_BREEZE = 0.22;
+  const GENTLE = 0.16;
+  const MAX_POWER = 1.55;
   const wind = {
-    x: -NE_BREEZE * Math.SQRT1_2,
-    z: -NE_BREEZE * Math.SQRT1_2,
-    tx: -NE_BREEZE * Math.SQRT1_2,
-    tz: -NE_BREEZE * Math.SQRT1_2,
+    x: -GENTLE * Math.SQRT1_2,
+    z: -GENTLE * Math.SQRT1_2,
+    tx: -GENTLE * Math.SQRT1_2,
+    tz: -GENTLE * Math.SQRT1_2,
+    dx: -Math.SQRT1_2,
+    dz: -Math.SQRT1_2,
+    power: GENTLE,
+    lastTap: 0,
     source: 'breeze'
   };
   const gyro = {
@@ -431,7 +436,7 @@
     const rate = ev.rotationRate;
     const kick = ((rate.alpha || 0) + (rate.beta || 0) + (rate.gamma || 0)) / 180;
     if (Math.abs(kick) > 0.08) {
-      wind.tx += kick * 0.08;
+      wind.power = Math.min(MAX_POWER, wind.power + Math.abs(kick) * 0.04);
       wind.source = 'gyro';
     }
   }
@@ -489,6 +494,20 @@
     }
   }
 
+  function gust() {
+    const now = performance.now();
+    const rapid = now - wind.lastTap < 380;
+    wind.power = Math.min(MAX_POWER, wind.power + (rapid ? 0.32 : 0.2));
+    wind.lastTap = now;
+  }
+
+  function setWindDir(x, z) {
+    const len = Math.hypot(x, z);
+    if (len < 0.001) return;
+    wind.dx = x / len;
+    wind.dz = z / len;
+  }
+
   function onPointerDown(ev) {
     if (!running) return;
     try { renderer.domElement.setPointerCapture(ev.pointerId); } catch (err) { /* synthetic events */ }
@@ -532,8 +551,7 @@
     cam.tYaw -= dx * 0.004;
     cam.tPitch = THREE.MathUtils.clamp(cam.tPitch + dy * 0.003, -0.15, 0.55);
     if (!pointerControlsWind()) return;
-    wind.tx = THREE.MathUtils.clamp(wind.tx + dx * 0.012, -1.6, 1.6);
-    wind.tz = THREE.MathUtils.clamp(wind.tz + dy * 0.012, -1.6, 1.6);
+    setWindDir(wind.dx + dx * 0.012, wind.dz + dy * 0.012);
     wind.source = 'touch';
   }
 
@@ -546,11 +564,11 @@
     pointer.down = false;
     pointer.id = null;
     if (moved < 8) {
+      gust();
       const hit = hitSculpture(ev.clientX, ev.clientY);
       if (hit) boost(hit);
     } else if (pointerControlsWind()) {
-      wind.tx = THREE.MathUtils.clamp(wind.tx + pointer.vx * 0.02, -1.6, 1.6);
-      wind.tz = THREE.MathUtils.clamp(wind.tz + pointer.vy * 0.02, -1.6, 1.6);
+      setWindDir(wind.dx + pointer.vx * 0.02, wind.dz + pointer.vy * 0.02);
     }
   }
 
@@ -569,8 +587,7 @@
   function updateWind(dt, t) {
     if (hasAzimuth()) {
       const rad = gyro.heading * Math.PI / 180;
-      wind.tx = Math.sin(rad);
-      wind.tz = Math.cos(rad);
+      setWindDir(Math.sin(rad), Math.cos(rad));
       wind.source = 'azimuth';
       if (hasGyro()) {
         const gx = THREE.MathUtils.clamp((gyro.gamma - gyro.restGamma) / 28, -1.4, 1.4);
@@ -581,23 +598,23 @@
     } else if (hasGyro()) {
       const gx = THREE.MathUtils.clamp((gyro.gamma - gyro.restGamma) / 28, -1.4, 1.4);
       const gz = THREE.MathUtils.clamp((gyro.beta - gyro.restBeta) / 32, -1.4, 1.4);
-      wind.tx = gx;
-      wind.tz = gz;
+      if (Math.hypot(gx, gz) > 0.08) setWindDir(gx, gz);
       wind.source = 'gyro';
       cam.tYaw = 0.18 + gx * 0.35;
       cam.tPitch = 0.18 + gz * 0.18;
     } else if (wind.source !== 'touch') {
-      const breeze = reduceMotion ? 0.18 : NE_BREEZE + Math.sin(t * 0.35) * 0.04;
-      wind.tx = -breeze * Math.SQRT1_2;
-      wind.tz = -breeze * Math.SQRT1_2;
+      setWindDir(-Math.SQRT1_2, -Math.SQRT1_2);
       wind.source = 'breeze';
     }
 
-    if (wind.source === 'touch' && !pointer.down) {
-      wind.tx *= 0.965;
-      wind.tz *= 0.965;
-      if (windStrengthTarget() < 0.08) wind.source = hasAzimuth() ? 'azimuth' : (hasGyro() ? 'gyro' : 'breeze');
+    if (wind.source === 'touch' && !pointer.down && wind.power <= GENTLE + 0.02) {
+      wind.source = hasAzimuth() ? 'azimuth' : (hasGyro() ? 'gyro' : 'breeze');
     }
+
+    const rest = reduceMotion ? 0.14 : GENTLE + Math.sin(t * 0.35) * 0.02;
+    wind.power += (rest - wind.power) * Math.min(1, dt * 0.7);
+    wind.tx = wind.dx * wind.power;
+    wind.tz = wind.dz * wind.power;
 
     wind.x += (wind.tx - wind.x) * Math.min(1, dt * 4.2);
     wind.z += (wind.tz - wind.z) * Math.min(1, dt * 4.2);
