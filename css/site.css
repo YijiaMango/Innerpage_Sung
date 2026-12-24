@@ -17,10 +17,20 @@
 
 html, body {
   height: 100%;
+  height: 100dvh;
   background: var(--bg);
   color: var(--ink);
   font-family: var(--sans);
   overflow: hidden;
+}
+
+html:fullscreen,
+html:-webkit-full-screen,
+html:fullscreen body,
+html:-webkit-full-screen body {
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
 }
 
 button {

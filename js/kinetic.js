@@ -410,6 +410,26 @@
     hudEl.classList.toggle('is-hidden', !on);
   }
 
+  function isFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function enterFullscreen() {
+    if (isFullscreen()) return;
+    const root = document.documentElement;
+    const req = root.requestFullscreen || root.webkitRequestFullscreen || root.webkitRequestFullScreen;
+    if (!req) return;
+    try {
+      const ret = req.call(root, { navigationUI: 'hide' });
+      if (ret && typeof ret.catch === 'function') ret.catch(() => {});
+    } catch (err) {
+      try {
+        const ret = req.call(root);
+        if (ret && typeof ret.catch === 'function') ret.catch(() => {});
+      } catch (ignore) { /* iPhone Safari has no element fullscreen */ }
+    }
+  }
+
   function windStrength() {
     return Math.hypot(wind.x, wind.z);
   }
@@ -560,6 +580,7 @@
 
   function onPointerDown(ev) {
     if (!running) return;
+    enterFullscreen();
     try { renderer.domElement.setPointerCapture(ev.pointerId); } catch (err) { /* synthetic events */ }
     pointers.set(ev.pointerId, pointerPos(ev));
     if (pointers.size === 1) {
@@ -788,6 +809,7 @@
 
   async function start() {
     if (running || bootEl.classList.contains('is-blowing') || !window.THREE) return;
+    enterFullscreen();
     enableGyro();
     scatterLede();
     bootEl.classList.add('is-blowing');
@@ -807,6 +829,8 @@
   renderer.domElement.addEventListener('pointerup', onPointerUp);
   renderer.domElement.addEventListener('pointercancel', onPointerUp);
   window.addEventListener('resize', resize);
+  document.addEventListener('fullscreenchange', resize);
+  document.addEventListener('webkitfullscreenchange', resize);
   window.addEventListener('orientationchange', () => {
     gyro.calibrated = false;
     gyro.headingReady = false;
@@ -820,6 +844,7 @@
     getCam: () => ({ ...cam, x: camera.position.x, y: camera.position.y, z: camera.position.z }),
     getGyro: () => ({ ...gyro, active: hasGyro(), azimuth: hasAzimuth() }),
     start,
+    fullscreen: () => isFullscreen(),
     sculptures: Object.keys(sculptures),
     bloom: () => !!composer
   };
