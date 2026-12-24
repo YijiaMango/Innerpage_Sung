@@ -10,3 +10,4 @@ alwaysApply: true
 - 改某個專案前先 `git checkout` 該分支；做完 push 該分支。
 - 新增專案：開新分支做互動頁，再於 `main` 的 `projects.json` 加一筆。不要把專案檔複製進 `main`。
 - 不確定目前分支就先看 `git branch --show-current`，不要直接改檔。
+- 主頁不要連到專案分支，專案分支也不要連回主頁。需要互連時，等使用者要求再加特製按鈕。
