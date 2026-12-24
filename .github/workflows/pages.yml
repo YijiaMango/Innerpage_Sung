@@ -1,0 +1,62 @@
+name: Deploy Pages
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout homepage
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: site
+
+      - name: Overlay project branches
+        run: |
+          python3 - <<'PY'
+          import json, os, shutil, subprocess
+          root = "site"
+          data = json.load(open(os.path.join(root, "projects.json"), encoding="utf-8"))
+          for project in data["projects"]:
+              branch = project["branch"]
+              dest = os.path.join(root, project["path"].strip("/"))
+              tmp = os.path.join("/tmp", "branch-" + branch.replace("/", "-"))
+              if os.path.exists(tmp):
+                  shutil.rmtree(tmp)
+              subprocess.check_call([
+                  "git", "clone", "--depth", "1", "--branch", branch,
+                  f"https://github.com/{os.environ['GITHUB_REPOSITORY']}.git", tmp
+              ])
+              if os.path.exists(dest):
+                  shutil.rmtree(dest)
+              shutil.copytree(tmp, dest, ignore=shutil.ignore_patterns(".git", ".cursor", ".github"))
+          for junk in (".git", ".cursor", ".github"):
+              path = os.path.join(root, junk)
+              if os.path.isdir(path):
+                  shutil.rmtree(path)
+          PY
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

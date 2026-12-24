@@ -2,92 +2,32 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
-  <meta name="description" content="宋璽德 SUNG Hsi-Te｜風動機動雕塑。線架構、光暈與粒子風場，以手指與手機陀螺儀驅動。">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="宋璽德 SUNG Hsi-Te｜內頁主頁。">
   <meta name="theme-color" content="#03060a">
-  <meta property="og:title" content="宋璽德｜風動雕塑">
-  <meta property="og:description" content="動力、風力、水力、磁力、光。傾斜手機驅動線構雕塑；沒有陀螺儀時可用手指或滑鼠撥動。">
+  <meta property="og:title" content="宋璽德">
+  <meta property="og:description" content="動力、風力、水力、磁力、光。進入線構風場。">
   <meta property="og:type" content="website">
-  <title>宋璽德｜風動雕塑</title>
+  <title>宋璽德</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect fill='%2303060a' width='64' height='64'/%3E%3Ccircle cx='32' cy='32' r='14' fill='none' stroke='%237ad7ff' stroke-width='1.5'/%3E%3Ccircle cx='32' cy='32' r='3' fill='%23d7f6ff'/%3E%3Cpath d='M32 8v10M32 46v10M8 32h10M46 32h10' stroke='%237ad7ff' stroke-width='1.4'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/site.css?v=8">
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+  <link rel="stylesheet" href="css/home.css?v=1">
 </head>
 <body>
-  <div id="stage" aria-hidden="true"></div>
+  <canvas id="field" aria-hidden="true"></canvas>
   <div class="scan" aria-hidden="true"></div>
   <div class="grain" aria-hidden="true"></div>
 
-  <div id="boot" class="boot">
-    <p class="boot-kicker">WIREFRAME · HALO · PARTICLE</p>
+  <main class="home">
+    <p class="kicker">INNERPAGE</p>
     <h1>宋璽德</h1>
-    <p class="boot-en">SUNG Hsi-Te</p>
-    <p class="boot-lede">傾斜手機改變風向。沒有陀螺儀時，可用手指或滑鼠撥動。</p>
-    <button id="start-btn" type="button">進入風場</button>
-    <p id="boot-note" class="boot-note" hidden></p>
-  </div>
+    <p class="en">SUNG Hsi-Te</p>
+    <p class="lede">雕塑處理動力、風力、水力、磁力與光。從這裡進入線構風場。</p>
+    <section class="projects" aria-label="專案">
+      <h2>專案</h2>
+      <div id="project-list" class="project-list"></div>
+    </section>
+  </main>
 
-  <header id="hud" class="hud is-hidden">
-    <div class="brand">
-      <div id="wind-meter" class="compass" aria-hidden="true">
-        <span id="compass-needle"></span>
-      </div>
-      <strong>宋璽德</strong>
-    </div>
-    <nav class="hud-nav" aria-label="頁內導覽">
-      <button type="button" data-panel="field">風場</button>
-      <button type="button" data-panel="works">作品</button>
-      <button type="button" data-panel="about">創作</button>
-    </nav>
-  </header>
-
-  <section id="panel-works" class="sheet" hidden>
-    <div class="sheet-head">
-      <h2>作品與設置</h2>
-      <button type="button" class="sheet-close" data-close>關閉</button>
-    </div>
-    <div class="chips" id="series-chips">
-      <button type="button" class="chip is-on" data-series="all">全部</button>
-      <button type="button" class="chip" data-series="kinetic">機動</button>
-      <button type="button" class="chip" data-series="steel">鋼鐵山水</button>
-      <button type="button" class="chip" data-series="public">公共藝術</button>
-    </div>
-    <ul class="work-list" id="work-list"></ul>
-  </section>
-
-  <section id="panel-about" class="sheet" hidden>
-    <div class="sheet-head">
-      <h2>能量與雕塑</h2>
-      <button type="button" class="sheet-close" data-close>關閉</button>
-    </div>
-    <div class="about">
-      <p>宋璽德，1964 年生於基隆。1999 年獲日本國立東京藝術大學美術研究科博士，其後於 AIM 金屬加工研修不鏽鋼工藝。現任國立臺灣藝術大學雕塑學系教授。</p>
-      <p>創作核心是生活周遭的非物質能量：動力、風力、水力、磁力與光。早期以鏡面不鏽鋼與風動、馬達構成機動藝術；2012 年後以高溫火焰切割厚鋼板，讓切口留下近似山水皴法的紋理，發展鋼鐵風景與火焰山水。</p>
-      <ol class="phases">
-        <li>
-          <strong>非物質</strong>
-          <span>2010 年前多以馬達、風與光，在冷冽鏡面上做出溫度與互動。</span>
-        </li>
-        <li>
-          <strong>物質</strong>
-          <span>火焰穿透鋼材，把工業切割的痕跡轉成可閱讀的山水。</span>
-        </li>
-        <li>
-          <strong>反物質</strong>
-          <span>以色彩、鏡射、扭曲與撞擊，處理現實與虛像之間的金屬表面。</span>
-        </li>
-      </ol>
-      <p class="fine">本頁為公開資料整理的互動內頁，雕塑為程式生成的意象模型，並非作品實拍。</p>
-    </div>
-  </section>
-
-  <script src="js/data.js?v=5"></script>
-  <script src="js/kinetic.js?v=9"></script>
+  <script src="js/home.js?v=1"></script>
 </body>
 </html>
