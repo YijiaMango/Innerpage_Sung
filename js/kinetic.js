@@ -6,11 +6,6 @@
   const bootNote = document.getElementById('boot-note');
   const hudEl = document.getElementById('hud');
   const needleEl = document.getElementById('compass-needle');
-  const workListEl = document.getElementById('work-list');
-  const panels = {
-    works: document.getElementById('panel-works'),
-    about: document.getElementById('panel-about')
-  };
 
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const isCoarse = window.matchMedia('(pointer: coarse)').matches;
@@ -516,45 +511,6 @@
     }
   }
 
-  function renderWorks(series) {
-    const items = window.SUNG_WORKS.filter((w) => series === 'all' || w.series.includes(series));
-    workListEl.innerHTML = items.map((w) => `
-      <li>
-        <button type="button" data-sculpture="${w.sculpture}">
-          <div class="meta"><span>${w.year || '設置'}</span><span>${w.place}</span></div>
-          <strong>${w.title}</strong>
-          <p>${w.note}</p>
-        </button>
-      </li>
-    `).join('');
-  }
-
-  function openPanel(name) {
-    Object.entries(panels).forEach(([key, el]) => {
-      el.hidden = key !== name;
-    });
-    document.querySelectorAll('.hud-nav button').forEach((btn) => {
-      btn.classList.toggle('is-on', btn.dataset.panel === name);
-    });
-    const fieldBtn = document.querySelector('.hud-nav button[data-panel="field"]');
-    if (fieldBtn) fieldBtn.classList.toggle('is-on', name === 'field');
-  }
-
-  function closePanels() {
-    Object.values(panels).forEach((el) => { el.hidden = true; });
-    document.querySelectorAll('.hud-nav button').forEach((btn) => {
-      btn.classList.toggle('is-on', btn.dataset.panel === 'field');
-    });
-  }
-
-  function focusSculpture(key) {
-    const mesh = sculptures[key];
-    if (!mesh) return;
-    cam.tYaw = Math.atan2(mesh.position.x, mesh.position.z + 6.2);
-    boost(mesh);
-    closePanels();
-  }
-
   function resize() {
     camera.aspect = window.innerWidth / window.innerHeight;
     const portrait = camera.aspect < 0.95;
@@ -686,30 +642,10 @@
     bootEl.classList.add('is-gone');
     bootEl.setAttribute('aria-hidden', 'true');
     setHud(true);
-    closePanels();
     await enableGyro();
   }
 
   startBtn.addEventListener('click', start);
-  document.querySelectorAll('.hud-nav button').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (btn.dataset.panel === 'field') closePanels();
-      else openPanel(btn.dataset.panel);
-    });
-  });
-  document.querySelectorAll('[data-close]').forEach((btn) => {
-    btn.addEventListener('click', closePanels);
-  });
-  document.getElementById('series-chips').addEventListener('click', (ev) => {
-    const chip = ev.target.closest('.chip');
-    if (!chip) return;
-    document.querySelectorAll('.chip').forEach((el) => el.classList.toggle('is-on', el === chip));
-    renderWorks(chip.dataset.series);
-  });
-  workListEl.addEventListener('click', (ev) => {
-    const btn = ev.target.closest('button[data-sculpture]');
-    if (btn) focusSculpture(btn.dataset.sculpture);
-  });
 
   renderer.domElement.addEventListener('pointerdown', onPointerDown);
   renderer.domElement.addEventListener('pointermove', onPointerMove);
@@ -720,7 +656,6 @@
     gyro.calibrated = false;
   });
 
-  renderWorks('all');
   resize();
   tick();
 
