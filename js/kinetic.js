@@ -302,11 +302,12 @@
   const dust = makeParticles(reduceMotion ? 90 : 520, 0.028, 0.7, 0xbfefff);
   const sparks = makeParticles(reduceMotion ? 24 : 140, 0.055, 0.95, 0x7ad7ff);
 
+  const NE_BREEZE = 0.22;
   const wind = {
-    x: 0.18,
-    z: 0.04,
-    tx: 0.18,
-    tz: 0.04,
+    x: -NE_BREEZE * Math.SQRT1_2,
+    z: -NE_BREEZE * Math.SQRT1_2,
+    tx: -NE_BREEZE * Math.SQRT1_2,
+    tz: -NE_BREEZE * Math.SQRT1_2,
     source: 'breeze'
   };
   const gyro = {
@@ -586,9 +587,9 @@
       cam.tYaw = 0.18 + gx * 0.35;
       cam.tPitch = 0.18 + gz * 0.18;
     } else if (wind.source !== 'touch') {
-      const breeze = reduceMotion ? 0.12 : 0.16 + Math.sin(t * 0.35) * 0.08;
-      wind.tx = breeze;
-      wind.tz = Math.cos(t * 0.22) * 0.08;
+      const breeze = reduceMotion ? 0.18 : NE_BREEZE + Math.sin(t * 0.35) * 0.04;
+      wind.tx = -breeze * Math.SQRT1_2;
+      wind.tz = -breeze * Math.SQRT1_2;
       wind.source = 'breeze';
     }
 
@@ -692,15 +693,15 @@
 
   function scatterLede() {
     const text = bootLede.textContent;
-    const dirX = wind.x || 0.8;
-    const dirZ = wind.z || 0.2;
+    const dirX = wind.x || -0.16;
+    const dirZ = wind.z || -0.16;
     bootLede.textContent = '';
     [...text].forEach((ch, i) => {
       const span = document.createElement('span');
       span.textContent = ch;
-      const drift = 18 + (i % 7) * 6 + Math.random() * 22;
-      span.style.setProperty('--dx', `${dirX * drift + 28 + Math.random() * 36}vw`);
-      span.style.setProperty('--dy', `${-8 - Math.random() * 18 + dirZ * 10}vh`);
+      const drift = 42 + (i % 7) * 6 + Math.random() * 28;
+      span.style.setProperty('--dx', `${dirX * drift + (Math.random() * 10 - 5)}vw`);
+      span.style.setProperty('--dy', `${-dirZ * drift * 0.55 + (Math.random() * 8 - 2)}vh`);
       span.style.setProperty('--rot', `${(Math.random() * 48 - 18).toFixed(1)}deg`);
       span.style.animationDelay = `${i * 16}ms`;
       bootLede.appendChild(span);
