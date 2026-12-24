@@ -1,0 +1,13 @@
+name: Request Pages
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  request:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Ask main to rebuild Pages with this branch."
