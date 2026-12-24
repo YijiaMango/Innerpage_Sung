@@ -49,11 +49,14 @@ jobs:
               ])
               if os.path.exists(dest):
                   shutil.rmtree(dest)
-              shutil.copytree(tmp, dest, ignore=shutil.ignore_patterns(".git", ".cursor", ".github"))
+              shutil.copytree(tmp, dest, ignore=shutil.ignore_patterns(".git", ".cursor", ".github", "README.md"))
           for junk in (".git", ".cursor", ".github"):
               path = os.path.join(root, junk)
               if os.path.isdir(path):
                   shutil.rmtree(path)
+          for dirpath, dirnames, filenames in os.walk(root):
+              if "README.md" in filenames:
+                  os.remove(os.path.join(dirpath, "README.md"))
           PY
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
