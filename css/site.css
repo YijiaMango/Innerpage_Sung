@@ -113,23 +113,39 @@ button {
   margin: 0.4rem 0 0.6rem;
 }
 
-#start-btn {
-  padding: 0.85rem 1.35rem;
-  border: 1px solid var(--line-strong);
-  background: rgba(122, 215, 255, 0.08);
-  color: var(--ink);
-  letter-spacing: 0.16em;
-  box-shadow: 0 0 18px rgba(122, 215, 255, 0.18), inset 0 0 18px rgba(122, 215, 255, 0.08);
-  transition: transform 0.12s ease, box-shadow 0.16s ease, background 0.16s ease;
+.boot-lede span {
+  display: inline-block;
+  will-change: transform, opacity, filter;
 }
 
-#start-btn:hover,
-#start-btn:focus-visible {
-  background: rgba(122, 215, 255, 0.16);
-  box-shadow: 0 0 26px rgba(122, 215, 255, 0.32), inset 0 0 18px rgba(122, 215, 255, 0.12);
+.boot.is-blowing {
+  background: transparent;
+  pointer-events: none;
 }
 
-#start-btn:active { transform: scale(0.96); }
+.boot.is-blowing h1 {
+  opacity: 0;
+  transform: translate3d(18vw, -4vh, 0);
+  filter: blur(8px);
+  transition: opacity 0.7s ease, transform 0.7s ease, filter 0.7s ease;
+}
+
+.boot.is-blowing .boot-lede span {
+  animation: glyph-blow 0.9s cubic-bezier(0.18, 0.72, 0.22, 1) forwards;
+}
+
+@keyframes glyph-blow {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 1;
+    filter: blur(0);
+  }
+  100% {
+    transform: translate3d(var(--dx), var(--dy), 0) rotate(var(--rot));
+    opacity: 0;
+    filter: blur(7px);
+  }
+}
 
 .boot-note {
   color: var(--muted);

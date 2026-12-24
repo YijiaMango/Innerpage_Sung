@@ -2,7 +2,7 @@
   'use strict';
 
   const bootEl = document.getElementById('boot');
-  const startBtn = document.getElementById('start-btn');
+  const bootLede = bootEl.querySelector('.boot-lede');
   const bootNote = document.getElementById('boot-note');
   const hudEl = document.getElementById('hud');
   const needleEl = document.getElementById('compass-needle');
@@ -13,7 +13,6 @@
   if (!window.THREE) {
     bootNote.hidden = false;
     bootNote.textContent = 'Three.js 載入失敗，請確認網路後重新整理。';
-    startBtn.disabled = true;
     return;
   }
 
@@ -691,15 +690,38 @@
     requestAnimationFrame(tick);
   }
 
-  async function start() {
-    running = true;
-    bootEl.classList.add('is-gone');
-    bootEl.setAttribute('aria-hidden', 'true');
-    setHud(true);
-    await enableGyro();
+  function scatterLede() {
+    const text = bootLede.textContent;
+    const dirX = wind.x || 0.8;
+    const dirZ = wind.z || 0.2;
+    bootLede.textContent = '';
+    [...text].forEach((ch, i) => {
+      const span = document.createElement('span');
+      span.textContent = ch;
+      const drift = 18 + (i % 7) * 6 + Math.random() * 22;
+      span.style.setProperty('--dx', `${dirX * drift + 28 + Math.random() * 36}vw`);
+      span.style.setProperty('--dy', `${-8 - Math.random() * 18 + dirZ * 10}vh`);
+      span.style.setProperty('--rot', `${(Math.random() * 48 - 18).toFixed(1)}deg`);
+      span.style.animationDelay = `${i * 16}ms`;
+      bootLede.appendChild(span);
+    });
   }
 
-  startBtn.addEventListener('click', start);
+  async function start() {
+    if (running || bootEl.classList.contains('is-blowing') || !window.THREE) return;
+    enableGyro();
+    scatterLede();
+    bootEl.classList.add('is-blowing');
+    running = true;
+    const wait = reduceMotion ? 80 : 900 + bootLede.childElementCount * 16;
+    window.setTimeout(() => {
+      bootEl.classList.add('is-gone');
+      bootEl.setAttribute('aria-hidden', 'true');
+      setHud(true);
+    }, wait);
+  }
+
+  bootEl.addEventListener('click', start);
 
   renderer.domElement.addEventListener('pointerdown', onPointerDown);
   renderer.domElement.addEventListener('pointermove', onPointerMove);
