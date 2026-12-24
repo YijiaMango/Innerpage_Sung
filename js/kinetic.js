@@ -318,7 +318,11 @@
     beta: 0,
     gamma: 0,
     calibrated: false,
-    moved: false
+    moved: false,
+    heading: 0,
+    restHeading: 0,
+    headingReady: false,
+    headingMoved: false
   };
   const pointer = {
     down: false,
@@ -363,8 +367,36 @@
     return { x: gamma, y: beta };
   }
 
+  function angleDelta(now, rest) {
+    let delta = now - rest;
+    while (delta > 180) delta -= 360;
+    while (delta < -180) delta += 360;
+    return delta;
+  }
+
+  function readHeading(ev) {
+    if (typeof ev.webkitCompassHeading === 'number' && !Number.isNaN(ev.webkitCompassHeading)) {
+      return (ev.webkitCompassHeading + 360) % 360;
+    }
+    if (ev.absolute && typeof ev.alpha === 'number' && !Number.isNaN(ev.alpha)) {
+      return (360 - ev.alpha + 360) % 360;
+    }
+    return null;
+  }
+
   function onOrient(ev) {
-    if (!gyro.enabled || ev.beta == null || ev.gamma == null) return;
+    if (!gyro.enabled) return;
+    const heading = readHeading(ev);
+    if (heading != null) {
+      gyro.heading = heading;
+      if (!gyro.headingReady) {
+        gyro.restHeading = heading;
+        gyro.headingReady = true;
+      } else if (Math.abs(angleDelta(heading, gyro.restHeading)) > 2) {
+        gyro.headingMoved = true;
+      }
+    }
+    if (ev.beta == null || ev.gamma == null) return;
     const mapped = mapTilt(ev.beta, ev.gamma);
     gyro.beta = mapped.y;
     gyro.gamma = mapped.x;
@@ -378,16 +410,24 @@
     gyro.ready = true;
   }
 
+  function hasAzimuth() {
+    return gyro.enabled && gyro.headingReady && (isCoarse || gyro.headingMoved);
+  }
+
   function hasGyro() {
     return gyro.enabled && gyro.ready && (isCoarse || gyro.moved);
   }
 
+  function hasSensor() {
+    return hasAzimuth() || hasGyro();
+  }
+
   function pointerControlsWind() {
-    return !hasGyro();
+    return !hasSensor();
   }
 
   function onMotion(ev) {
-    if (!gyro.enabled || !ev.rotationRate) return;
+    if (!gyro.enabled || hasAzimuth() || !ev.rotationRate) return;
     const rate = ev.rotationRate;
     const kick = ((rate.alpha || 0) + (rate.beta || 0) + (rate.gamma || 0)) / 180;
     if (Math.abs(kick) > 0.08) {
@@ -412,10 +452,13 @@
     }
     if (!DOE) return false;
     window.addEventListener('deviceorientation', onOrient, true);
+    window.addEventListener('deviceorientationabsolute', onOrient, true);
     window.addEventListener('devicemotion', onMotion, true);
     gyro.enabled = true;
     gyro.calibrated = false;
     gyro.moved = false;
+    gyro.headingReady = false;
+    gyro.headingMoved = false;
     return true;
   }
 
@@ -524,7 +567,18 @@
   }
 
   function updateWind(dt, t) {
-    if (hasGyro()) {
+    if (hasAzimuth()) {
+      const rad = gyro.heading * Math.PI / 180;
+      wind.tx = Math.sin(rad);
+      wind.tz = Math.cos(rad);
+      wind.source = 'azimuth';
+      if (hasGyro()) {
+        const gx = THREE.MathUtils.clamp((gyro.gamma - gyro.restGamma) / 28, -1.4, 1.4);
+        const gz = THREE.MathUtils.clamp((gyro.beta - gyro.restBeta) / 32, -1.4, 1.4);
+        cam.tYaw = 0.18 + gx * 0.35;
+        cam.tPitch = 0.18 + gz * 0.18;
+      }
+    } else if (hasGyro()) {
       const gx = THREE.MathUtils.clamp((gyro.gamma - gyro.restGamma) / 28, -1.4, 1.4);
       const gz = THREE.MathUtils.clamp((gyro.beta - gyro.restBeta) / 32, -1.4, 1.4);
       wind.tx = gx;
@@ -542,7 +596,7 @@
     if (wind.source === 'touch' && !pointer.down) {
       wind.tx *= 0.965;
       wind.tz *= 0.965;
-      if (windStrengthTarget() < 0.08) wind.source = hasGyro() ? 'gyro' : 'breeze';
+      if (windStrengthTarget() < 0.08) wind.source = hasAzimuth() ? 'azimuth' : (hasGyro() ? 'gyro' : 'breeze');
     }
 
     wind.x += (wind.tx - wind.x) * Math.min(1, dt * 4.2);
@@ -654,6 +708,7 @@
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => {
     gyro.calibrated = false;
+    gyro.headingReady = false;
   });
 
   resize();
@@ -661,7 +716,7 @@
 
   window.__sungField = {
     getWind: () => ({ ...wind }),
-    getGyro: () => ({ ...gyro, active: hasGyro() }),
+    getGyro: () => ({ ...gyro, active: hasGyro(), azimuth: hasAzimuth() }),
     start,
     sculptures: Object.keys(sculptures),
     bloom: () => !!composer
